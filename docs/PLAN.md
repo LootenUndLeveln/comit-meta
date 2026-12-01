@@ -3,6 +3,12 @@
 Ersetzt die Live-Abfragen von Comit an Metron. Grundlage: `docs/HANDOFF_comic-db.md`. Zielgruppe: Claude Code (VS Code).
 Code/Bezeichner Englisch, Kommentare und Doku Deutsch (wie Comit).
 
+## Stand 01.12.2026 (abends prüfen)
+- **Dienst läuft** auf quietzero: Komodo-Stack `comit-meta` (Quelle: GitHub `LootenUndLeveln/comit-meta`, öffentlich, `run_build`), Port **8765**, Statusseite `http://192.168.178.117:8765/`, Daten `/home/m1orine/docker/comit-meta/data`.
+- Umgesetzt: Blöcke **A–H** (Gerüst, Metron-Client mit Budget, Datenmodell, Sammel-Jobs, Bibliothek, ComicVine-Abgleich, API, Bilder, Betrieb). 21 Tests mit nachgebautem Metron.
+- Abweichungen vom Plan: Bilder ohne Platzhalter-Bild (404); laufende Serien nur `language=en`; Metron-Pull-List ist die persönliche Liste → „New this week“ über `issue/?store_date_range_*`. Hintergrund pausiert zusätzlich, wenn Metron < 1.500 Tagesanfragen übrig meldet (Comit nutzt denselben Account, bis Block I fertig ist).
+- **Offen: Block I (Comit umstellen)** und J (Prüfen mit Comit). Repo-Doku für Claude Code: `../comit-meta/CLAUDE.md` (Repo nach `Vibecode/comit-meta` klonen).
+
 ## 1. Eckpunkte (entschieden)
 - **Gezielter Cache, kein Metron-Abbild.** Metron = einzige Hauptquelle. ComicVine nur zum Nachschlagen fehlender `cv_id`s (siehe 6).
 - **Nur der Dienst spricht mit Metron.** Comit kennt keinen Metron-Token mehr, nur noch die Dienst-URL.
@@ -182,6 +188,5 @@ Kleine Admin-Seite optional: `GET /` mit HTML-Status (Budget, Queue, letzte Fehl
 - [ ] 24-h-Lauf: Tageszähler bleibt unter 4.800, Comit-Anfragen nie länger als 10 s im Wartezustand.
 
 ## 9. Offen
-- Deployment-Weg: Komodo-Stack aus Git-Repo (welches Hosting?) oder Build direkt auf quietzero aus einem Ordner.
-- Port 8765 frei? Sonst anderen nehmen.
-- BookOrbit-Endpunkte für Autoren der Bibliothek im Quellcode bestätigen (`/authors?q=`, `/authors/{id}/books`, Filter auf Bibliothek 3).
+- Datenordner liegt vorerst unter `/home/m1orine/docker/comit-meta/data` (Systemplatte); falls auf die große Platte: `DATA_PATH` im Stack ändern und Ordner umziehen.
+- Nach ein paar Tagen: tatsächliche Anfragezahlen pro Schritt hier eintragen.
