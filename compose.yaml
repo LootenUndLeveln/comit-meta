@@ -1,0 +1,22 @@
+services:
+  comit-meta:
+    build: .
+    image: comit-meta:latest
+    container_name: comit-meta
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-8765}:8765"
+    volumes:
+      - ${DATA_PATH:-./data}:/data
+    environment:
+      TZ: Europe/Berlin
+      METRON_TOKEN: ${METRON_TOKEN:-}
+      METRON_USER: ${METRON_USER:-}
+      METRON_PASSWORD: ${METRON_PASSWORD:-}
+      KAPOWARR_URL: ${KAPOWARR_URL:-http://192.168.178.117:5656}
+      KAPOWARR_API_KEY: ${KAPOWARR_API_KEY:-}
+      BOOKORBIT_URL: ${BOOKORBIT_URL:-http://192.168.178.117:2000}
+      BOOKORBIT_API_KEY: ${BOOKORBIT_API_KEY:-}
+      BOOKORBIT_LIBRARY_ID: ${BOOKORBIT_LIBRARY_ID:-3}
+      API_KEY: ${API_KEY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}

@@ -1,0 +1,37 @@
+# CLAUDE.md – comit-meta
+
+Metadaten-Dienst für die Android-App **Comit** (Ordner `../Comit`). Sammelt Comic-Metadaten von **Metron** innerhalb der Limits in eine SQLite-Datenbank und beantwortet Comit-Anfragen sofort. Plan und Begründungen: `docs/PLAN.md` (Kopie von `../Comit/docs/COMIC_DB_PLAN.md`).
+Code/Bezeichner Englisch, Kommentare und Doku Deutsch. Jan spricht Deutsch.
+
+## Lokal
+- `pip install -e .[dev]` (oder `uv sync`), Tests: `python -m pytest -q` (Metron ist in `tests/test_flow.py` nachgebaut, kein Netz nötig).
+- Start: `DATA_DIR=./data BACKGROUND=0 uvicorn app.main:app --port 8765` → Statusseite `http://localhost:8765/`.
+
+## Betrieb
+- Läuft auf **quietzero** als Komodo-Stack `comit-meta` (Repo-Quelle, `run_build`), Port 8765, Daten in `/home/m1orine/docker/comit-meta/data` (SQLite `comit-meta.db`, Cover in `img/`, tägliche Backups in `backup/`).
+- Geheimnisse als Komodo-Variablen: `METRON_TOKEN` (Bearer), Ausweichlösung `METRON_USER`/`METRON_PASSWORD` (Basic, wird von Metron abgeschafft), `KAPOWARR_API_KEY`, `BOOKORBIT_API_KEY`.
+- Nach `git push` im Komodo-Stack „Deploy“ (baut neu). Logs: eine Zeile pro Metron-Anfrage mit Priorität und Rest-Tagesbudget.
+
+## Aufbau (`app/`)
+- `config.py` ENV · `db.py` SQLite-Helfer · `schema.sql` Tabellen (Migrationen: neue Datei + `SCHEMA_VERSION`)
+- `metron.py` Client + **Budget** (19/min, 4.800/24 h, Hintergrund 15/min + 3.300/24 h; liest `X-RateLimit-*`-Header; Hintergrund pausiert, wenn Metron < 1.500 Rest meldet, weil Comit denselben Account nutzt)
+- `jobs.py` Warteschlange (Tabelle `job`, Dedupe über kind+key), Handler je Job-Art, Planer (wiederkehrende Läufe, Backfill)
+- `ingest.py` Metron-JSON → Tabellen, `creator_series`-Buckets/Rollen
+- `library.py` Kapowarr (Serien per `cv_id`, Issues mit Datei) + BookOrbit (Autoren, zuletzt gelesen)
+- `logic.py` reine Regeln (Rollen, Verlagsgruppen, Filter, Buckets, ComicVine-Abgleich) – hier testen
+- `api.py` Endpunkte für Comit · `images.py` Cover-Cache · `main.py` Start, Worker, Statusseite
+
+## Prioritäten
+0 Comit wartet · 1 Nachladen sichtbarer Screen · 2 Bibliothek · 3 New this week · 4 laufende Serien · 5 Backfill · 6 Aktualisierung.
+Comit schickt `X-Comit-Session` pro Screen; ein neuer Screen stuft offene Folgejobs (1) anderer Screens auf 5 herab.
+
+## Metron-Eigenheiten (aus dem Quellcode geprüft, github.com/Metron-Project/metron)
+- `https://metron.cloud/api/…/` (Schrägstrich am Ende), Seiten à 100 `{count,next,results}`.
+- Filter: Serien `status`, `language`, `cv_id`, `creator_id`, `modified_gt`, `publisher_id`; Issues `series_id`, `creator_id`, `store_date_range_after/before`, `modified_gt`. `creator_id` matcht jede Rolle (auch Variant-Cover) → Rollen nur über Issue-Details (`credits`).
+- Issue-Liste: ohne Verlag/Typ, sortiert nach Serie → cover_date (letzte Seite = neueste Issues). Serien-Liste: ohne Bild/Status.
+- Serien-Status: 1 Cancelled, 2 Completed, 3 Hiatus, 4 Ongoing (Detail liefert den Text).
+- Die Pull-List (`/pull_list/`) ist die persönliche Liste des Accounts, nicht „alle Neuerscheinungen“ → dafür `issue/?store_date_range_*`.
+
+## Offen / nächste Schritte
+- Comit auf den Dienst umstellen (siehe `docs/PLAN.md`, Block I).
+- Nach ein paar Tagen Laufzeit die geschätzten Anfragezahlen in `docs/PLAN.md` korrigieren.
