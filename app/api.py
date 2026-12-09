@@ -4,6 +4,7 @@ geholt und die Antwort als `pending` markiert → Comit fragt alle 2 s erneut.""
 import asyncio
 import datetime as dt
 import json
+import re
 import time
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
@@ -585,6 +586,16 @@ async def search(q: str, f: Filters = Depends(filters), x_comit_session: str | N
 
 # ---------------------------------------------------------------- Story-Arcs (Event-Import in Comit)
 
+_CHAPTER = re.compile(r"\b(?:chapter|part)\s+(\d+)", re.I)
+
+
+def arc_order(i):
+    """Lesereihenfolge: Metron sortiert nach cover_date (oft nur der Monat) und dann alphabetisch nach
+    Serie. Besser: Erscheinungstag, dann „Chapter N“/„Part N“ aus dem Titel, dann Metrons Reihenfolge."""
+    m = _CHAPTER.search(i["title"] or "")
+    return (i["store_date"] or i["cover_date"] or "9999", int(m.group(1)) if m else 999, i["pos"])
+
+
 @router.get("/arcs/search")
 async def arc_search(q: str, x_comit_session: str | None = Header(default=None)):
     q = q.strip()
@@ -615,7 +626,8 @@ async def arc_page(aid: int, x_comit_session: str | None = Header(default=None))
     if a is None or not a["issues_at"]:
         return envelope(None, pending=True, progress={"done": 0, "total": 1, "label": "Loading event"})
     items = []
-    for i in db.q("SELECT i.* FROM arc_issue ai JOIN issue i ON i.id=ai.issue_id WHERE ai.arc_id=? ORDER BY ai.pos", (aid,)):
+    rows_i = db.q("SELECT i.*, ai.pos AS pos FROM arc_issue ai JOIN issue i ON i.id=ai.issue_id WHERE ai.arc_id=? ORDER BY ai.pos", (aid,))
+    for i in sorted(rows_i, key=arc_order):
         rows = series_rows("s.id=?", (i["series_id"],))
         srow = rows[0] if rows else None
         card = issue_card(i, srow)
@@ -623,6 +635,8 @@ async def arc_page(aid: int, x_comit_session: str | None = Header(default=None))
         items.append(card)
     # Serien-Details (ComicVine-ID, Verlag) kommen per Folgejob → so lange pending
     missing = sum(1 for it in items if it["series"] and not db.val("SELECT detail_at FROM series WHERE id=?", (it["series_id"],)))
+    if len(items) <= jobs.ARC_DETAIL_MAX:
+        missing += sum(1 for i in rows_i if not i["detail_at"])
     data = {"id": a["id"], "name": a["name"], "desc": a["desc"], "image": f"/api/v1/img/arc/{aid}", "items": items}
     return envelope(data, pending=pending or missing > 0,
                     progress={"done": len(items) - missing, "total": len(items), "label": "Loading series"} if missing else None)

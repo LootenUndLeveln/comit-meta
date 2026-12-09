@@ -367,6 +367,9 @@ async def h_search_creator(key, prio, session):
             ingest.creator_list_item(c)
 
 
+ARC_DETAIL_MAX = 40
+
+
 async def h_search_arc(key, prio, session):
     data = await metron.get("arc/", {"name": key}, prio)
     with db.tx():
@@ -396,6 +399,12 @@ async def h_arc_issues(key, prio, session):
     for sid in {(i.get("series") or {}).get("id") for i in issues} - {None}:
         if not db.val("SELECT detail_at FROM series WHERE id=?", (sid,)):
             enqueue("series_detail", sid, FOLLOWUP, session)
+    # Titel („X-Manhunt, Chapter 4: …“) stehen nur in den Issue-Details → für die Lesereihenfolge
+    # nachladen, aber nur bei überschaubaren Events (große Crossover würden das Budget fressen)
+    if len(issues) <= ARC_DETAIL_MAX:
+        for i in issues:
+            if not db.val("SELECT detail_at FROM issue WHERE id=?", (i["id"],)):
+                enqueue("issue_detail", i["id"], FOLLOWUP, session)
 
 
 def week_bounds(day: dt.date | None = None) -> tuple[str, str]:

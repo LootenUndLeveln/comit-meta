@@ -230,7 +230,18 @@ async def test_arc_search_and_issues(env):
     r = await poll(env, "/api/v1/arcs/77")
     d = r["data"]
     assert d["name"] == "Hero Hunt"
-    # Reihenfolge wie Metron, Serie mit ComicVine-ID (nach Folgejob)
-    assert [(i["series"]["title"], i["number"]) for i in d["items"]] == [("Hero", "3"), ("Other", "1"), ("Hero", "4")]
-    assert d["items"][0]["series"]["cv_id"] == 5000
-    assert d["items"][0]["library_state"] == "not_in_library"
+    # Nach Erscheinungstag sortiert (Metron liefert cover_date + Serie), Serie mit ComicVine-ID (Folgejob)
+    assert [(i["series"]["title"], i["number"]) for i in d["items"]] == [("Other", "1"), ("Hero", "3"), ("Hero", "4")]
+    assert d["items"][1]["series"]["cv_id"] == 5000
+    assert d["items"][1]["library_state"] == "not_in_library"
+
+
+def test_arc_order_chapters():
+    from app.api import arc_order
+    rows = [
+        {"title": None, "store_date": "2025-03-05", "cover_date": None, "pos": 0},
+        {"title": "X-Manhunt, Chapter 3: x", "store_date": "2025-03-05", "cover_date": None, "pos": 1},
+        {"title": "X-Manhunt, Chapter 1: y", "store_date": "2025-03-05", "cover_date": None, "pos": 2},
+        {"title": None, "store_date": "2025-03-12", "cover_date": None, "pos": 3},
+    ]
+    assert [r["pos"] for r in sorted(rows, key=arc_order)] == [2, 1, 0, 3]
