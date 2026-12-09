@@ -212,3 +212,21 @@ CREATE TRIGGER IF NOT EXISTS creator_au AFTER UPDATE OF name ON creator BEGIN
   INSERT INTO creator_fts(creator_fts, rowid, name) VALUES ('delete', old.id, old.name);
   INSERT INTO creator_fts(rowid, name) VALUES (new.id, new.name);
 END;
+
+-- Story-Arcs (Events wie „X-Manhunt“) für Comits Event-Import. Reihenfolge wie Metron:
+-- cover_date, Serie, Nummer (arc/{id}/issue_list/).
+CREATE TABLE IF NOT EXISTS arc (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  desc TEXT,
+  image_url TEXT,
+  cv_id INTEGER,
+  issues_at REAL,
+  fetched_at REAL
+);
+CREATE TABLE IF NOT EXISTS arc_issue (
+  arc_id INTEGER NOT NULL,
+  issue_id INTEGER NOT NULL,
+  pos INTEGER NOT NULL,
+  PRIMARY KEY (arc_id, issue_id)
+);

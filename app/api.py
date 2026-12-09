@@ -583,6 +583,51 @@ async def search(q: str, f: Filters = Depends(filters), x_comit_session: str | N
     return envelope({"series": series, "creators": creators}, pending=pending)
 
 
+# ---------------------------------------------------------------- Story-Arcs (Event-Import in Comit)
+
+@router.get("/arcs/search")
+async def arc_search(q: str, x_comit_session: str | None = Header(default=None)):
+    q = q.strip()
+
+    def found():
+        rows = db.q(
+            "SELECT a.id, a.name, (SELECT COUNT(*) FROM arc_issue ai WHERE ai.arc_id=a.id) AS n FROM arc a "
+            "WHERE a.name LIKE ? ORDER BY LENGTH(a.name), a.name LIMIT 30",
+            (f"%{q}%",),
+        )
+        return [{"id": r["id"], "name": r["name"], "issue_count": r["n"] or None, "image": f"/api/v1/img/arc/{r['id']}"} for r in rows]
+
+    pending = False
+    if len(q) >= 3 and _stale_search("search_arc", q):
+        jid = jobs.enqueue("search_arc", q.lower(), INTERACTIVE, x_comit_session, force=True)
+        pending = not await jobs.wait([jid], WAIT_FIRST)
+    return envelope({"items": found()}, pending=pending)
+
+
+@router.get("/arcs/{aid}")
+async def arc_page(aid: int, x_comit_session: str | None = Header(default=None)):
+    a = db.one("SELECT * FROM arc WHERE id=?", (aid,))
+    pending = False
+    if a is None or not a["issues_at"] or a["issues_at"] < time.time() - 86400:
+        jid = jobs.enqueue("arc_issues", aid, INTERACTIVE, _session(x_comit_session), force=a is not None and bool(a["issues_at"]))
+        pending = not await jobs.wait([jid], WAIT_FIRST)
+        a = db.one("SELECT * FROM arc WHERE id=?", (aid,))
+    if a is None or not a["issues_at"]:
+        return envelope(None, pending=True, progress={"done": 0, "total": 1, "label": "Loading event"})
+    items = []
+    for i in db.q("SELECT i.* FROM arc_issue ai JOIN issue i ON i.id=ai.issue_id WHERE ai.arc_id=? ORDER BY ai.pos", (aid,)):
+        rows = series_rows("s.id=?", (i["series_id"],))
+        srow = rows[0] if rows else None
+        card = issue_card(i, srow)
+        card["series"] = series_card(srow) if srow is not None else None
+        items.append(card)
+    # Serien-Details (ComicVine-ID, Verlag) kommen per Folgejob → so lange pending
+    missing = sum(1 for it in items if it["series"] and not db.val("SELECT detail_at FROM series WHERE id=?", (it["series_id"],)))
+    data = {"id": a["id"], "name": a["name"], "desc": a["desc"], "image": f"/api/v1/img/arc/{aid}", "items": items}
+    return envelope(data, pending=pending or missing > 0,
+                    progress={"done": len(items) - missing, "total": len(items), "label": "Loading series"} if missing else None)
+
+
 # ---------------------------------------------------------------- ComicVine-Zuordnung
 
 @router.get("/series/{sid}/cv")
@@ -661,6 +706,8 @@ async def image(kind: str, id_: int):
         if url is None:
             await jobs.wait([jobs.enqueue("series_first", id_, FOLLOWUP)], WAIT_FIRST)
             url = cover()
+    elif kind == "arc":
+        url = db.val("SELECT image_url FROM arc WHERE id=?", (id_,))
     elif kind == "creator":
         r = db.one("SELECT image_url, detail_at FROM creator WHERE id=?", (id_,))
         url = r["image_url"] if r else None

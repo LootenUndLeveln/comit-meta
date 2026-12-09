@@ -84,6 +84,12 @@ def handler(request: httpx.Request) -> httpx.Response:
         d.update({"publisher": MARVEL, "series": {**d["series"], "series_type": SINGLE, "language": "en"},
                   "credits": credits, "name": [], "title": "", "price": "4.99", "page": 32, "cv_id": None})
         return httpx.Response(200, headers=h, json=d)
+    if path == "arc/":
+        return httpx.Response(200, headers=h, json=page([{"id": 77, "name": "Hero Hunt", "modified": "x"}]))
+    if path == "arc/77/":
+        return httpx.Response(200, headers=h, json={"id": 77, "name": "Hero Hunt", "desc": "d", "image": "https://img/a77.jpg", "cv_id": None})
+    if path == "arc/77/issue_list/":
+        return httpx.Response(200, headers=h, json=page([issue_list(10003), issue_list(20001), issue_list(10004)]))
     if path == "creator/":
         return httpx.Response(200, headers=h, json=page([{"id": 10, "name": "Jane Writer", "modified": "x"}]))
     if path == "creator/10/":
@@ -216,3 +222,15 @@ async def test_reserve_blocks_background(env):
     assert budget._wait_needed(False) > 0
     assert budget._wait_needed(True) == 0
     budget.sustained_remaining = None
+
+
+async def test_arc_search_and_issues(env):
+    r = await poll(env, "/api/v1/arcs/search?q=hero")
+    assert [a["name"] for a in r["data"]["items"]] == ["Hero Hunt"]
+    r = await poll(env, "/api/v1/arcs/77")
+    d = r["data"]
+    assert d["name"] == "Hero Hunt"
+    # Reihenfolge wie Metron, Serie mit ComicVine-ID (nach Folgejob)
+    assert [(i["series"]["title"], i["number"]) for i in d["items"]] == [("Hero", "3"), ("Other", "1"), ("Hero", "4")]
+    assert d["items"][0]["series"]["cv_id"] == 5000
+    assert d["items"][0]["library_state"] == "not_in_library"

@@ -21,6 +21,9 @@ Code/Bezeichner Englisch, Kommentare und Doku Deutsch. Jan spricht Deutsch.
 - `logic.py` reine Regeln (Rollen, Verlagsgruppen, Filter, Buckets, ComicVine-Abgleich) – hier testen
 - `api.py` Endpunkte für Comit · `images.py` Cover-Cache · `main.py` Start, Worker, Statusseite
 
+## Story-Arcs (Event-Import)
+- `/arcs/search?q=` (Job `search_arc`, Metron `arc/?name=`) und `/arcs/{id}` (Job `arc_issues`: Arc-Detail + `arc/{id}/issue_list/`, Tabellen `arc`/`arc_issue`; Serien ohne Details per Folgejob → bis dahin `pending`).
+
 ## Prioritäten
 0 Comit wartet · 1 Nachladen sichtbarer Screen · 2 Bibliothek · 3 New this week · 4 laufende Serien · 5 Backfill · 6 Aktualisierung.
 Comit schickt `X-Comit-Session` pro Screen; ein neuer Screen stuft offene Folgejobs (1) anderer Screens auf 5 herab.

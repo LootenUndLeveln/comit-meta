@@ -367,6 +367,37 @@ async def h_search_creator(key, prio, session):
             ingest.creator_list_item(c)
 
 
+async def h_search_arc(key, prio, session):
+    data = await metron.get("arc/", {"name": key}, prio)
+    with db.tx():
+        for a in data.get("results", []):
+            db.exe(
+                "INSERT INTO arc(id, name, fetched_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",
+                (a["id"], a.get("name") or "?", time.time()),
+            )
+
+
+async def h_arc_issues(key, prio, session):
+    """Arc-Details + alle Issues in Lese-Reihenfolge; Serien ohne Details werden nachgeladen (für die ComicVine-ID)."""
+    aid = int(key)
+    a = await metron.get(f"arc/{aid}/", {}, prio)
+    issues, _ = await metron.pages(f"arc/{aid}/issue_list/", {}, prio, max_pages=10)
+    with db.tx():
+        db.exe(
+            "INSERT INTO arc(id, name, desc, image_url, cv_id, fetched_at) VALUES (?,?,?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET name=excluded.name, desc=excluded.desc, image_url=excluded.image_url, cv_id=excluded.cv_id",
+            (aid, a.get("name") or "?", a.get("desc"), a.get("image"), a.get("cv_id"), time.time()),
+        )
+        db.exe("DELETE FROM arc_issue WHERE arc_id=?", (aid,))
+        for pos, i in enumerate(issues):
+            if ingest.issue_list_item(i):
+                db.exe("INSERT OR IGNORE INTO arc_issue(arc_id, issue_id, pos) VALUES (?,?,?)", (aid, i["id"], pos))
+        db.exe("UPDATE arc SET issues_at=? WHERE id=?", (time.time(), aid))
+    for sid in {(i.get("series") or {}).get("id") for i in issues} - {None}:
+        if not db.val("SELECT detail_at FROM series WHERE id=?", (sid,)):
+            enqueue("series_detail", sid, FOLLOWUP, session)
+
+
 def week_bounds(day: dt.date | None = None) -> tuple[str, str]:
     d = day or dt.date.today()
     monday = d - dt.timedelta(days=d.weekday())
@@ -480,6 +511,8 @@ HANDLERS = {
     "credit_probe": h_credit_probe,
     "search_series": h_search_series,
     "search_creator": h_search_creator,
+    "search_arc": h_search_arc,
+    "arc_issues": h_arc_issues,
     "weekly": h_weekly,
     "ongoing_catalog": h_ongoing_catalog,
     "lib_match": h_lib_match,
