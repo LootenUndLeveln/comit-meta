@@ -636,7 +636,11 @@ async def arc_page(aid: int, x_comit_session: str | None = Header(default=None))
     # Serien-Details (ComicVine-ID, Verlag) kommen per Folgejob → so lange pending
     missing = sum(1 for it in items if it["series"] and not db.val("SELECT detail_at FROM series WHERE id=?", (it["series_id"],)))
     if len(items) <= jobs.ARC_DETAIL_MAX:
-        missing += sum(1 for i in rows_i if not i["detail_at"])
+        # Titel für die Kapitel-Reihenfolge; einreihen auch hier (Arc kann vor diesem Update geladen sein)
+        for i in rows_i:
+            if not i["detail_at"]:
+                missing += 1
+                jobs.enqueue("issue_detail", i["id"], FOLLOWUP, x_comit_session)
     data = {"id": a["id"], "name": a["name"], "desc": a["desc"], "image": f"/api/v1/img/arc/{aid}", "items": items}
     return envelope(data, pending=pending or missing > 0,
                     progress={"done": len(items) - missing, "total": len(items), "label": "Loading series"} if missing else None)
