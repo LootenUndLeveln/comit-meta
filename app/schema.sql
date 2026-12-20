@@ -230,3 +230,11 @@ CREATE TABLE IF NOT EXISTS arc_issue (
   pos INTEGER NOT NULL,
   PRIMARY KEY (arc_id, issue_id)
 );
+
+-- Von Jan im Reader mit Herz markierte Creator (Writer/Artists). Schlüssel = person_key des Namens.
+CREATE TABLE IF NOT EXISTS favorite_creator (
+  person_key TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  role TEXT,                      -- „Writer“ / „Artist“ (wie im Reader gesehen)
+  added_at REAL NOT NULL
+);

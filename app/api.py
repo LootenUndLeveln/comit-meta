@@ -273,12 +273,16 @@ async def discover_home(f: Filters = Depends(filters), x_comit_session: str | No
         creators.append({"name": a["name"], "creator_id": a["cid"], "books": a["book_count"], "role": role or "Writer",
                          "image": f"/api/v1/img/creator/{a['cid']}" if a["cid"] else None})
 
+    favorites = favorite_cards()
+    from_favorites = new_from_favorites(f)
     because = because_you_read(f)
     picks = picks_for_you(f)
     data = {
         "new_this_week": {"from": monday, "to": sunday, "items": new_items},
         "ongoing_at": ongoing,
         "creators_you_read": creators,
+        "favorite_creators": favorites,
+        "new_from_favorites": from_favorites,
         "because_you_read": because,
         "picks_for_you": picks,
     }
@@ -338,6 +342,90 @@ def picks_for_you(f: Filters):
 
 
 # ---------------------------------------------------------------- Creator
+
+# ---------------------------------------------------------------- Favoriten (Herz im Reader)
+
+def _favorite_cid(pk: str):
+    return db.val("SELECT metron_creator_id FROM lib_author WHERE person_key=? AND metron_creator_id IS NOT NULL", (pk,)) or db.val(
+        "SELECT id FROM creator WHERE person_key=? ORDER BY issues_complete_at IS NULL, detail_at IS NULL LIMIT 1", (pk,))
+
+
+def favorite_cards() -> list[dict]:
+    out = []
+    for r in db.q("SELECT * FROM favorite_creator ORDER BY added_at DESC"):
+        cid = _favorite_cid(r["person_key"])
+        out.append({"name": r["name"], "role": r["role"] or "Writer", "creator_id": cid,
+                    "image": f"/api/v1/img/creator/{cid}" if cid else None, "added_at": r["added_at"]})
+    return out
+
+
+def new_from_favorites(f: Filters, days_back: int = 45, days_ahead: int = 35) -> list[dict]:
+    """Neue und demnächst erscheinende Issues der Lieblings-Creator, eine Karte pro Serie (neuestes Heft)."""
+    today = dt.date.today()
+    lo, hi = (today - dt.timedelta(days=days_back)).isoformat(), (today + dt.timedelta(days=days_ahead)).isoformat()
+    best: dict[int, tuple] = {}
+    for fav in favorite_cards():
+        cid = fav["creator_id"]
+        if not cid:
+            continue
+        c = db.one("SELECT issues_complete_at FROM creator WHERE id=?", (cid,))
+        # Werke regelmäßig nachziehen, damit Neues auftaucht
+        if c is not None and (c["issues_complete_at"] or 0) < time.time() - 7 * 86400:
+            jobs.enqueue("creator_issues", cid, LIBRARY, force=True)
+        rows = db.q(
+            "SELECT i.* FROM issue i JOIN creator_issue ci ON ci.issue_id=i.id WHERE ci.creator_id=? "
+            "AND i.store_date BETWEEN ? AND ? ORDER BY i.store_date DESC",
+            (cid, lo, hi),
+        )
+        for i in rows:
+            if i["series_id"] not in best:
+                best[i["series_id"]] = (i, fav["name"])
+    items = []
+    for sid, (i, who) in best.items():
+        s = series_rows("s.id=?", (sid,))
+        if not s or not visible(s[0], f):
+            continue
+        when = "out " if (i["store_date"] or "") <= today.isoformat() else "coming "
+        sub = " · ".join(x for x in (f"#{i['number']}" if i["number"] else None, who) if x)
+        card = series_card(s[0], sub=sub, image=f"/api/v1/img/issue/{i['id']}")
+        card["issue_id"] = i["id"]
+        card["store_date"] = i["store_date"]
+        card["by"] = who
+        card["upcoming"] = when == "coming "
+        items.append(card)
+    items.sort(key=lambda c: c["store_date"] or "", reverse=True)
+    return items[:30]
+
+
+@router.get("/favorites/creators")
+async def favorites_list():
+    return envelope(favorite_cards())
+
+
+@router.put("/favorites/creators")
+async def favorites_add(body: dict, x_comit_session: str | None = Header(default=None)):
+    from .logic import person_key
+    name = (body.get("name") or "").strip()
+    if not name:
+        raise HTTPException(400, "name missing")
+    pk = person_key(name)
+    db.exe(
+        "INSERT INTO favorite_creator(person_key, name, role, added_at) VALUES (?,?,?,?) "
+        "ON CONFLICT(person_key) DO UPDATE SET role=COALESCE(excluded.role, favorite_creator.role)",
+        (pk, name, body.get("role"), time.time()),
+    )
+    # Metron-Creator + Werke im Hintergrund holen, falls noch unbekannt
+    if not _favorite_cid(pk):
+        jobs.enqueue("creator_find", name, LIBRARY)
+    return envelope(favorite_cards())
+
+
+@router.delete("/favorites/creators")
+async def favorites_remove(name: str):
+    from .logic import person_key
+    db.exe("DELETE FROM favorite_creator WHERE person_key=?", (person_key(name),))
+    return envelope(favorite_cards())
+
 
 @router.get("/creators/resolve")
 async def creator_resolve(name: str, x_comit_session: str | None = Header(default=None)):

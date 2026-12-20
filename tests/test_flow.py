@@ -245,3 +245,18 @@ def test_arc_order_chapters():
         {"title": None, "store_date": "2025-03-12", "cover_date": None, "pos": 3},
     ]
     assert [r["pos"] for r in sorted(rows, key=arc_order)] == [2, 1, 0, 3]
+
+
+async def test_favorite_creators(env):
+    from app.api import new_from_favorites
+    from app.logic import Filters
+    await poll(env, "/api/v1/creators/10")  # Creator + Werke im Cache
+    r = (await env.put("/api/v1/favorites/creators", json={"name": "Jane  Writer", "role": "Writer"})).json()
+    assert [(c["name"], c["creator_id"]) for c in r["data"]] == [("Jane  Writer", 10)]
+    # gleicher Mensch, andere Schreibweise → kein zweiter Eintrag
+    r = (await env.put("/api/v1/favorites/creators", json={"name": "jane writer"})).json()
+    assert len(r["data"]) == 1 and r["data"][0]["role"] == "Writer"
+    items = new_from_favorites(Filters(True, True, (), "all"), days_back=20000, days_ahead=0)
+    assert {c["title"] for c in items} >= {"Hero"} and all(c["by"] == "Jane  Writer" for c in items)
+    r = (await env.delete("/api/v1/favorites/creators", params={"name": "Jane Writer"})).json()
+    assert r["data"] == []
