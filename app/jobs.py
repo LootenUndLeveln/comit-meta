@@ -8,6 +8,7 @@ Prioritäten (kleiner = wichtiger):
   4 ONGOING      laufende Serien Marvel · DC · Image · Indie
   5 BACKFILL     Rest
   6 REFRESH      Aktualisierung über modified_gt
+  7 CRAWL        vollständige Kopie von Metron, ganz langsam mit dem Rest-Budget
 Zwei Worker für 0/1 (interaktiv), einer für ≥ 2 (Hintergrund, nur wenn das Budget es erlaubt).
 """
 
@@ -26,7 +27,8 @@ from .metron import Metron, MetronError, budget
 
 log = logging.getLogger("jobs")
 
-INTERACTIVE, FOLLOWUP, LIBRARY, WEEKLY, ONGOING, BACKFILL, REFRESH = range(7)
+INTERACTIVE, FOLLOWUP, LIBRARY, WEEKLY, ONGOING, BACKFILL, REFRESH, CRAWL = range(8)
+CRAWL_BATCH = 40
 
 _events: dict[int, asyncio.Event] = {}
 _wakeup: asyncio.Event | None = None
@@ -507,8 +509,68 @@ async def h_refresh(key, prio, session):
     db.set_meta("refresh_at", str(time.time()))
 
 
+
+# ---------------------------------------------------------------- Vollständige Kopie (CRAWL)
+
+async def h_crawl_series_page(key, prio, session):
+    """Eine Seite der gesamten Serienliste. Danach die nächste einreihen, bis zur letzten."""
+    page = int(key)
+    params = {"page": page} if page > 1 else {}
+    data = await metron.get("series/", params, prio)
+    with db.tx():
+        for it in data.get("results", []):
+            ingest.series_list_item(it)
+    if data.get("next"):
+        enqueue("crawl_series_page", page + 1, CRAWL)
+    else:
+        db.set_meta("crawl_series_list_at", str(time.time()))
+
+
+def crawl_fill():
+    """Hält CRAWL_BATCH Jobs für die vollständige Kopie vor. Reihenfolge: Serienliste → Serien-Details
+    → Issue-Listen je Serie → Issue-Details (Credits, neueste zuerst) → Creator-Details."""
+    open_n = db.val("SELECT COUNT(*) FROM job WHERE state='queued' AND priority=?", (CRAWL,), 0)
+    want = CRAWL_BATCH - open_n
+    if want <= 0:
+        return
+    if _older("crawl_series_list_at", 30 * 86400):
+        if not db.one("SELECT 1 FROM job WHERE kind='crawl_series_page' AND state IN ('queued','running','failed')"):
+            enqueue("crawl_series_page", 1, CRAWL, force=True)
+    # Jobs, die schon einmal (auch fehlgeschlagen/404) liefen, nicht endlos neu planen
+    no_job = "NOT EXISTS (SELECT 1 FROM job j WHERE j.kind=? AND j.key=CAST({t}.id AS TEXT))"
+    sources = [
+        ("series_detail", "SELECT id FROM series s WHERE detail_at IS NULL AND " + no_job.format(t="s") + " ORDER BY id LIMIT ?"),
+        ("series_issues", "SELECT id FROM series s WHERE issues_complete_at IS NULL AND " + no_job.format(t="s") + " ORDER BY id LIMIT ?"),
+        ("issue_detail", "SELECT id FROM issue i WHERE detail_at IS NULL AND " + no_job.format(t="i")
+         + " AND COALESCE(store_date, cover_date, '') <= date('now') ORDER BY COALESCE(store_date, cover_date) DESC LIMIT ?"),
+        ("creator_detail", "SELECT id FROM creator c WHERE detail_at IS NULL AND " + no_job.format(t="c") + " ORDER BY id LIMIT ?"),
+    ]
+    for kind, sql in sources:
+        if want <= 0:
+            break
+        for r in db.q(sql, (kind, want)):
+            enqueue(kind, r["id"], CRAWL)
+            want -= 1
+
+
+def crawl_progress() -> dict:
+    def n(sql):
+        return db.val(sql, (), 0) or 0
+    return {
+        "series_list_done": not _older("crawl_series_list_at", 30 * 86400),
+        "series": n("SELECT COUNT(*) FROM series"),
+        "series_detail": n("SELECT COUNT(*) FROM series WHERE detail_at IS NOT NULL"),
+        "series_issues": n("SELECT COUNT(*) FROM series WHERE issues_complete_at IS NOT NULL"),
+        "issues": n("SELECT COUNT(*) FROM issue"),
+        "issue_detail": n("SELECT COUNT(*) FROM issue WHERE detail_at IS NOT NULL"),
+        "creators": n("SELECT COUNT(*) FROM creator"),
+        "creator_detail": n("SELECT COUNT(*) FROM creator WHERE detail_at IS NOT NULL"),
+    }
+
+
 HANDLERS = {
     "masterdata": h_masterdata,
+    "crawl_series_page": h_crawl_series_page,
     "series_detail": h_series_detail,
     "series_issues": h_series_issues,
     "series_first": h_series_first,
@@ -579,6 +641,10 @@ def plan_once():
         )
         for r in rows:
             enqueue("creator_issues", r["id"], BACKFILL)
+
+    # Vollständige Kopie: nur, wenn sonst nichts für den Hintergrund ansteht
+    if not db.one("SELECT 1 FROM job WHERE state='queued' AND priority BETWEEN ? AND ?", (LIBRARY, REFRESH)):
+        crawl_fill()
 
     # Erledigte Jobs und alte Zähler aufräumen
     db.exe("DELETE FROM api_call WHERE ts < ?", (time.time() - 7 * 86400,))

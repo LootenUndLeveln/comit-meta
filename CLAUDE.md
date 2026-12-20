@@ -29,7 +29,10 @@ Code/Bezeichner Englisch, Kommentare und Doku Deutsch. Jan spricht Deutsch.
 - `/discover/home` liefert zusätzlich `favorite_creators` und `new_from_favorites` (−45…+35 Tage über `creator_issue`, eine Karte pro Serie; Werke der Favoriten werden wöchentlich nachgezogen).
 
 ## Prioritäten
-0 Comit wartet · 1 Nachladen sichtbarer Screen · 2 Bibliothek · 3 New this week · 4 laufende Serien · 5 Backfill · 6 Aktualisierung.
+0 Comit wartet · 1 Nachladen sichtbarer Screen · 2 Bibliothek · 3 New this week · 4 laufende Serien · 5 Backfill · 6 Aktualisierung · 7 Komplettkopie.
+
+## Komplettkopie (CRAWL, seit 20.12.2026, Wunsch von Jan)
+- Ziel: ganz Metron nach und nach spiegeln. `jobs.crawl_fill()` läuft im Planer nur, wenn für Priorität 2–6 nichts ansteht, und hält 40 Jobs vor: Serienliste seitenweise (`crawl_series_page`, monatlich neu) → Serien-Details → Issue-Listen je Serie → Issue-Details (neueste zuerst, nur erschienene) → Creator-Details. Jobs, die schon einmal liefen (auch 404/fehlgeschlagen), werden nicht neu geplant. Fortschritt auf der Statusseite („Komplettkopie: …“). Grobe Dauer: Monate (ein Issue-Detail = eine Anfrage, ~3.300 Hintergrund-Anfragen/Tag).
 Comit schickt `X-Comit-Session` pro Screen; ein neuer Screen stuft offene Folgejobs (1) anderer Screens auf 5 herab.
 
 ## Metron-Eigenheiten (aus dem Quellcode geprüft, github.com/Metron-Project/metron)

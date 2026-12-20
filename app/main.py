@@ -88,6 +88,10 @@ async def index():
         ("Serien (mit Details) / laufend", f"{cov['series']} ({cov['series_with_detail']}) / {cov['ongoing']}"),
         ("Issues (mit Credits)", f"{cov['issues']} ({cov['issues_with_credits']})"),
         ("Creator (komplett)", f"{cov['creators']} ({cov['creators_complete']})"),
+        ("Komplettkopie: Serienliste", time.strftime("fertig %d.%m.", time.localtime(cov["crawl_series_list_at"])) if cov["crawl_series_list_at"] else "läuft"),
+        ("Komplettkopie: Serien mit allen Issues", f"{cov['series_issues_complete']} / {cov['series']}"),
+        ("Komplettkopie: Issues mit Credits", f"{cov['issues_with_credits']} / {cov['issues']}"),
+        ("Komplettkopie: Creator mit Details", f"{cov['creators_with_detail']} / {cov['creators']}"),
         ("Letzter Bibliotheks-Abgleich", time.strftime("%d.%m. %H:%M", time.localtime(s["library"]["at"])) if s["library"]["at"] else "–"),
         ("Fehler Bibliothek", s["library"]["error"] or "–"),
     ]

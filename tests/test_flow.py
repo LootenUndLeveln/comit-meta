@@ -67,6 +67,8 @@ def handler(request: httpx.Request) -> httpx.Response:
         if "creator_id" in qp:
             sids = sorted({ISSUES[i]["sid"] for i in JANE})
             return httpx.Response(200, headers=h, json=page([series_list(s) for s in sids]))
+        if set(qp) <= {"page"}:  # komplette Serienliste (Komplettkopie)
+            return httpx.Response(200, headers=h, json=page([series_list(s) for s in SERIES]))
         return httpx.Response(200, headers=h, json=page([]))
     if path == "issue/":
         if "series_id" in qp:
@@ -260,3 +262,19 @@ async def test_favorite_creators(env):
     assert {c["title"] for c in items} >= {"Hero"} and all(c["by"] == "Jane  Writer" for c in items)
     r = (await env.delete("/api/v1/favorites/creators", params={"name": "Jane Writer"})).json()
     assert r["data"] == []
+
+
+async def test_crawl_copies_everything(env):
+    """Komplettkopie: Serienliste → Details → Issues → Credits → Creator, bis nichts mehr fehlt."""
+    for _ in range(60):
+        jobs.crawl_fill()
+        job = jobs._next_job(jobs.CRAWL, jobs.CRAWL)
+        if job is None:
+            break
+        await jobs._run(job)
+    p = jobs.crawl_progress()
+    assert p["series_list_done"]
+    assert p["series"] == 3 and p["series_detail"] == 3 and p["series_issues"] == 3
+    assert p["issues"] == 27 and p["issue_detail"] == 27
+    assert p["creators"] >= 1 and p["creator_detail"] == p["creators"]
+    assert db.one("SELECT 1 FROM job WHERE state='failed'") is None

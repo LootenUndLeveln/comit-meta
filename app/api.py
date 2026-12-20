@@ -846,6 +846,9 @@ def status_data() -> dict:
         "library_authors_complete": db.val(
             "SELECT COUNT(*) FROM lib_author a JOIN creator c ON c.id=a.metron_creator_id WHERE c.issues_complete_at IS NOT NULL", (), 0),
         "images": db.val("SELECT COUNT(*) FROM image", (), 0),
+        "series_issues_complete": db.val("SELECT COUNT(*) FROM series WHERE issues_complete_at IS NOT NULL", (), 0),
+        "creators_with_detail": db.val("SELECT COUNT(*) FROM creator WHERE detail_at IS NOT NULL", (), 0),
+        "crawl_series_list_at": float(db.get_meta("crawl_series_list_at") or 0) or None,
     }
     failed = [dict(r) for r in db.q(
         "SELECT kind, key, priority, attempts, last_error FROM job WHERE state='failed' ORDER BY requested_at DESC LIMIT 10")]
