@@ -14,7 +14,7 @@ Code/Bezeichner Englisch, Kommentare und Doku Deutsch. Jan spricht Deutsch.
 
 ## Aufbau (`app/`)
 - `config.py` ENV · `db.py` SQLite-Helfer · `schema.sql` Tabellen (Migrationen: neue Datei + `SCHEMA_VERSION`)
-- `metron.py` Client + **Budget** (19/min, 4.800/24 h, Hintergrund 15/min + 3.300/24 h; liest `X-RateLimit-*`-Header; Hintergrund pausiert, wenn Metron < 1.500 Rest meldet, weil Comit denselben Account nutzt)
+- `metron.py` Client + **Budget** (19/min, 4.800/24 h, Hintergrund 15/min + 4.300/24 h; liest `X-RateLimit-*`-Header; Hintergrund pausiert, wenn Metron < 500 Rest meldet. Bis 20.12.2026 3.300 + Reserve 1.500, als Comit noch selbst Metron fragte)
 - `jobs.py` Warteschlange (Tabelle `job`, Dedupe über kind+key), Handler je Job-Art, Planer (wiederkehrende Läufe, Backfill)
 - `ingest.py` Metron-JSON → Tabellen, `creator_series`-Buckets/Rollen
 - `library.py` Kapowarr (Serien per `cv_id`, Issues mit Datei) + BookOrbit (Autoren, zuletzt gelesen)
@@ -32,7 +32,7 @@ Code/Bezeichner Englisch, Kommentare und Doku Deutsch. Jan spricht Deutsch.
 0 Comit wartet · 1 Nachladen sichtbarer Screen · 2 Bibliothek · 3 New this week · 4 laufende Serien · 5 Backfill · 6 Aktualisierung · 7 Komplettkopie.
 
 ## Komplettkopie (CRAWL, seit 20.12.2026, Wunsch von Jan)
-- Ziel: ganz Metron nach und nach spiegeln. `jobs.crawl_fill()` läuft im Planer nur, wenn für Priorität 2–6 nichts ansteht, und hält 40 Jobs vor: Serienliste seitenweise (`crawl_series_page`, monatlich neu) → Serien-Details → Issue-Listen je Serie → Issue-Details (neueste zuerst, nur erschienene) → Creator-Details. Jobs, die schon einmal liefen (auch 404/fehlgeschlagen), werden nicht neu geplant. Fortschritt auf der Statusseite („Komplettkopie: …“). Grobe Dauer: Monate (ein Issue-Detail = eine Anfrage, ~3.300 Hintergrund-Anfragen/Tag).
+- Ziel: ganz Metron nach und nach spiegeln. `jobs.crawl_fill()` läuft im Planer nur, wenn für Priorität 2–6 nichts ansteht, und hält 40 Jobs vor: Serienliste seitenweise (`crawl_series_page`, monatlich neu) → Serien-Details → Issue-Listen je Serie → Issue-Details (neueste zuerst, nur erschienene) → Creator-Details. Jobs, die schon einmal liefen (auch 404/fehlgeschlagen), werden nicht neu geplant. Fortschritt auf der Statusseite („Komplettkopie: …“). Grobe Dauer: Monate (ein Issue-Detail = eine Anfrage, ~4.300 Hintergrund-Anfragen/Tag).
 Comit schickt `X-Comit-Session` pro Screen; ein neuer Screen stuft offene Folgejobs (1) anderer Screens auf 5 herab.
 
 ## Metron-Eigenheiten (aus dem Quellcode geprüft, github.com/Metron-Project/metron)

@@ -220,7 +220,8 @@ async def test_background_waits_for_interactive(env):
 
 async def test_reserve_blocks_background(env):
     import time
-    budget.sustained_remaining, budget.sustained_reset = 1000, time.time() + 100
+    from app.config import cfg
+    budget.sustained_remaining, budget.sustained_reset = cfg.reserve_remaining - 1, time.time() + 100
     assert budget._wait_needed(False) > 0
     assert budget._wait_needed(True) == 0
     budget.sustained_remaining = None

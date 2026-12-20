@@ -30,10 +30,11 @@ class Config:
     per_minute: int = _int("METRON_PER_MINUTE", 19)
     per_minute_background: int = _int("METRON_PER_MINUTE_BACKGROUND", 15)
     per_day: int = _int("METRON_PER_DAY", 4800)
-    per_day_background: int = _int("METRON_PER_DAY_BACKGROUND", 3300)
+    # Seit 20.12.2026 höher (vorher 3.300 / Reserve 1.500): Comit fragt Metron nicht mehr selbst,
+    # Interaktives kommt fast immer aus der eigenen DB. Bleiben ~500/Tag für Interaktives + 200 Luft zu Metrons 5.000.
+    per_day_background: int = _int("METRON_PER_DAY_BACKGROUND", 4300)
     # Hintergrund pausiert, wenn Metron weniger als so viele Tagesanfragen übrig meldet
-    # (Comit nutzt denselben Account, solange es noch nicht umgestellt ist)
-    reserve_remaining: int = _int("METRON_RESERVE", 1500)
+    reserve_remaining: int = _int("METRON_RESERVE", 500)
 
     kapowarr_url: str = os.environ.get("KAPOWARR_URL", "http://192.168.178.117:5656")
     kapowarr_key: str = os.environ.get("KAPOWARR_API_KEY", "")
