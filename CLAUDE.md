@@ -28,6 +28,9 @@ Code/Bezeichner Englisch, Kommentare und Doku Deutsch. Jan spricht Deutsch.
 - Tabelle `favorite_creator` (Schlüssel `person_key`), `GET|PUT|DELETE /favorites/creators` (PUT `{name, role}`, DELETE `?name=`). Unbekannte Namen → `creator_find` im Hintergrund.
 - `/discover/home` liefert zusätzlich `favorite_creators` und `new_from_favorites` (−45…+35 Tage über `creator_issue`, eine Karte pro Serie; Werke der Favoriten werden wöchentlich nachgezogen).
 
+## Kalender im Dashboard (seit 28.12.2026)
+- `GET /library/upcoming?days=60`: kommende Ausgaben der Bibliotheks-Serien nach Verkaufstag. Abnehmer ist `qz-dashboard`.
+
 ## Prioritäten
 0 Comit wartet · 1 Nachladen sichtbarer Screen · 2 Bibliothek · 3 New this week · 4 laufende Serien · 5 Backfill · 6 Aktualisierung · 7 Komplettkopie.
 

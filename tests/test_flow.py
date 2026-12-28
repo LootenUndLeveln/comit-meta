@@ -279,3 +279,14 @@ async def test_crawl_copies_everything(env):
     assert p["issues"] == 27 and p["issue_detail"] == 27
     assert p["creators"] >= 1 and p["creator_detail"] == p["creators"]
     assert db.one("SELECT 1 FROM job WHERE state='failed'") is None
+
+
+async def test_library_upcoming(env):
+    """Nur Serien der Bibliothek, nur im Zeitraum, nach Verkaufstag sortiert."""
+    import datetime as dt
+    day = lambda n: (dt.date.today() + dt.timedelta(days=n)).isoformat()
+    db.exe("INSERT INTO lib_volume(kapowarr_id, title, metron_series_id, match_state) VALUES (901,'Mine',901,'matched')")
+    for iid, sid, num, d in [(9001, 901, "3", 20), (9002, 901, "2", 0), (9003, 901, "1", -1), (9004, 901, "9", 90), (9005, 902, "1", 5)]:
+        db.exe("INSERT INTO issue(id, series_id, number, number_sort, store_date) VALUES (?,?,?,?,?)", (iid, sid, num, float(num), day(d)))
+    r = (await env.get("/api/v1/library/upcoming", params={"days": 60})).json()
+    assert [(i["title"], i["number"], i["store_date"]) for i in r["data"]] == [("Mine", "2", day(0)), ("Mine", "3", day(20))]

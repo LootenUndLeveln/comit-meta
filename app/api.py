@@ -794,6 +794,20 @@ async def library_refresh(wait: bool = False):
     return envelope({"ok": True, "last_sync": library.last_sync})
 
 
+@router.get("/library/upcoming")
+async def library_upcoming(days: int = Query(60, ge=1, le=180)):
+    """Kommende Ausgaben der Serien aus der Bibliothek, nach Verkaufstag (für den Kalender im qz-dashboard)."""
+    today = dt.date.today()
+    rows = db.q(
+        "SELECT i.id, i.number, i.store_date, i.series_id, MIN(l.title) AS title FROM issue i "
+        "JOIN lib_volume l ON l.metron_series_id=i.series_id WHERE i.store_date BETWEEN ? AND ? "
+        "GROUP BY i.id ORDER BY i.store_date, title, i.number_sort",
+        (today.isoformat(), (today + dt.timedelta(days=days)).isoformat()),
+    )
+    return envelope([{"issue_id": r["id"], "series_id": r["series_id"], "title": r["title"], "number": r["number"],
+                      "store_date": r["store_date"]} for r in rows])
+
+
 @router.get("/img/{kind}/{id_}")
 async def image(kind: str, id_: int):
     url = None
